@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Huri Flow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><img src="logo.png" alt="">Huri Flow</h1>
+  <nav id="tools" aria-label="Outils"></nav>
+  <button id="add" class="btn">Ajouter des fichiers</button>
+</header>
+<main id="drop">
+  <section id="empty">
+    <div class="film leader" aria-hidden="true"><i>5</i><i>4</i><i>3</i><i>2</i></div>
+    <h2>Déposez vos vidéos ici</h2>
+    <p>Fichiers ou dossiers entiers. MP4, MOV, MKV, AVI, WMV, MTS, VOB, 3GP, MP3 et des dizaines d'autres.</p>
+    <button class="btn primary" id="add2">Choisir des fichiers</button>
+  </section>
+  <ul id="list" aria-label="Fichiers"></ul>
+</main>
+<aside id="panel" aria-label="Réglages"></aside>
+<footer>
+  <div class="dest">
+    <span>Enregistrer dans</span>
+    <button id="folder" class="link" title="Changer de dossier"></button>
+    <label class="check"><input type="checkbox" id="same"> Même dossier que l'original</label>
+  </div>
+  <div id="total" role="status"></div>
+  <button id="clear" class="btn">Vider la liste</button>
+  <button id="go" class="btn primary big"></button>
+  <p class="credit">© 2026 HOOMANA MEDIA - Fait avec passion en Polynésie</p>
+</footer>
+<dialog id="editor" aria-labelledby="edTitle"></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

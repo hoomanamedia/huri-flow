@@ -1,0 +1,57 @@
+'use strict';
+// node test/engine.test.js : crée de vraies vidéos, les convertit, puis relit chaque résultat.
+const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
+const E = require('../src/engine'), F = require('../src/formats');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'huri-test-')), out = path.join(dir, 'sortie');
+const ff = path.join(__dirname, '..', 'vendor', `${process.platform}-${process.arch}`, 'ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
+const mk = (n, ...a) => { const p = path.join(dir, n); execFileSync(ff, ['-v', 'error', '-y', ...a, p]); return p; };
+const V = (s, r, d) => ['-f', 'lavfi', '-i', `testsrc2=s=${s}:r=${r}:d=${d}`], A = (d, x = '') => ['-f', 'lavfi', '-i', `sine=440:d=${d}${x}`];
+let ok = 0, ko = 0;
+async function T(name, fn) { try { const r = await fn(); ok++; console.log('ok  ', name, r || ''); } catch (e) { ko++; console.log('ÉCHEC', name, '\n     ', e.message, '\n', (e.log || '').slice(-500)); } }
+const must = (c, m) => { if (!c) throw new Error(m); };
+const near = (a, b, tol, m) => must(Math.abs(a - b) <= tol, `${m} : ${a} au lieu de ${b}`);
+(async () => {
+  const srt = path.join(dir, "l'été : test.srt".replace(' :', '')); fs.writeFileSync(srt, Buffer.from('1\n00:00:00,000 --> 00:00:05,000\nVoilà un été réussi\n', 'latin1'));
+  const srt8 = path.join(dir, 'a.srt'); fs.writeFileSync(srt8, '1\n00:00:00,000 --> 00:00:01,500\nBonjour\n');
+  const P = async (...a) => E.probe(mk(...a));
+  const base = await P("vidéo d'été, 100% #1.mp4", ...V('1280x720', 30, 4), ...A(4), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac');
+  const c = async (info, s, e) => { const r = await E.convert([{ info, edits: e || {} }], { tool: 'convert', quality: 1, ...s }, out); return { r, i: await E.probe(r.out) }; };
+  for (const [k, f] of Object.entries(F.VIDEO)) for (const codec of f.codecs) await T(`${k}/${codec}`, async () => { const { i } = await c(base, { format: k, codec }); near(i.duration, 4, 0.25, 'durée'); must(i.audio.length === 1, 'son perdu'); return `${i.video.codec} ${i.video.width}x${i.video.height} ${i.audio[0].codec}`; });
+  for (const k of Object.keys(F.AUDIO)) await T(`audio ${k}`, async () => { const { i } = await c(base, { tool: 'audio', format: k }); near(i.duration, 4, 0.3, 'durée'); must(!i.video, 'image présente'); return i.audio[0].codec; });
+  const mp4 = { format: 'mp4', codec: 'h264' };
+  await T('sans réencodage mp4 vers mkv', async () => { const { r } = await c(base, { format: 'mkv', codec: 'h264', copy: true }); must(r.copied, 'réencodé'); });
+  await T('noms sans écrasement', async () => { const a = await c(base, mp4), b = await c(base, mp4); must(a.r.out !== b.r.out, 'écrasé'); });
+  await T('rotation, 9:16 rogné, 480p', async () => { const { i } = await c(base, { ...mp4, maxShort: 480 }, { rotate: 90, aspect: '1:1', fit: 'crop' }); near(i.video.width, 480, 1, 'l'); near(i.video.height, 480, 1, 'h'); });
+  await T('9:16 avec bandes', async () => { const { i } = await c(base, { ...mp4, maxShort: 480 }, { aspect: '9:16', fit: 'pad' }); near(i.video.width / i.video.height, 9 / 16, 0.01, 'ratio'); });
+  await T('découpe + vitesse ×2 + volume + sous-titres latin1', async () => { const { i } = await c(base, mp4, { start: 1, end: 3, speed: 2, volume: 150, subtitle: srt }); near(i.duration, 1, 0.15, 'durée'); });
+  await T('muet', async () => { const { i } = await c(base, mp4, { mute: true }); must(!i.audio.length, 'son présent'); });
+  await T('GIF', async () => { const { i } = await c(base, { tool: 'gif', gifWidth: 320, gifFps: 10 }, { end: 2 }); near(i.video.width, 320, 0, 'l'); near(i.duration, 2, 0.15, 'durée'); });
+  await T('coupe rapide', async () => { const { i } = await c(base, { tool: 'cut', cutMode: 'copy' }, { start: 0, end: 2 }); near(i.duration, 2, 0.3, 'durée'); });
+  await T('coupe précise', async () => { const { i } = await c(base, { tool: 'cut', cutMode: 'exact', ...mp4 }, { start: 1.5, end: 2.5 }); near(i.duration, 1, 0.08, 'durée'); });
+  const big = await P('gros.mp4', ...V('1280x720', 30, 20), ...A(20), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-c:a', 'aac');
+  for (const codec of ['h264', 'hevc']) for (const mb of [2, 6]) await T(`compression ${codec} ${mb} Mo`, async () => { const { r, i } = await c(big, { tool: 'compress', format: 'mp4', codec, targetMode: 'mb', targetMb: mb }); must(r.size <= mb * 1.03e6 && r.size > mb * 0.7e6, `taille ${r.size}`); return `${(r.size / 1e6).toFixed(2)} Mo, ${i.video.height}p`; });
+  await T('compression trop forte expliquée', async () => { try { await c(big, { tool: 'compress', ...mp4, targetMode: 'mb', targetMb: 0.05 }); } catch (e) { must(/trop petite/.test(e.message), e.message); return; } must(false, 'pas d’erreur'); });
+  // Sources difficiles
+  const odd = await P('impair.mkv', ...V('641x361', 15, 2), '-c:v', 'ffv1');
+  const sur = await P('51.mkv', ...V('640x360', 25, 2), '-f', 'lavfi', '-i', 'anoisesrc=d=2:r=96000,aformat=channel_layouts=5.1', '-i', srt8, '-map', '0', '-map', '1', '-map', '2', '-map', '1', '-c:v', 'libx264', '-c:a', 'flac', '-c:s', 'srt');
+  const hdr = await P('hdr.mkv', ...V('640x360', 25, 2), '-vf', 'format=yuv420p10le', '-c:v', 'libx265', '-x265-params', 'log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc');
+  const dvd = await P('dvd.mpg', ...V('720x576', 25, 2), ...A(2), '-vf', 'setdar=16/9', '-c:v', 'mpeg2video', '-flags', '+ildct+ilme', '-top', '1', '-b:v', '4M');
+  const rot0 = mk('r0.mp4', ...V('640x360', 30, 2), '-c:v', 'libx264', '-pix_fmt', 'yuv420p');
+  const rot = await P('tel.mp4', '-display_rotation', '90', '-i', rot0, '-c', 'copy');
+  const mp3 = await P('son.mp3', ...A(3));
+  await T('téléphone vertical reconnu', async () => { must(rot.video.width === 360 && rot.video.height === 640, JSON.stringify(rot.video)); const { i } = await c(rot, { ...mp4, maxShort: 240 }); near(i.video.width, 240, 0, 'l'); });
+  await T('HDR vers SDR', async () => { must(hdr.video.hdr, 'non détecté'); const { i } = await c(hdr, mp4); must(!i.video.hdr, 'encore HDR'); });
+  await T('HDR conservé en HEVC', async () => { const { i } = await c(hdr, { format: 'mp4', codec: 'hevc' }); must(i.video.hdr, 'HDR perdu'); });
+  await T('DVD 16:9', async () => { const { i } = await c(dvd, mp4); near(i.video.width / i.video.height, 16 / 9, 0.02, 'ratio'); });
+  await T('sous-titres et pistes gardés en mkv/mp4', async () => { const a = await c(sur, { format: 'mkv', codec: 'h264' }), b = await c(sur, mp4); must(a.i.subs.length === 1 && b.i.subs.length === 1 && a.i.audio.length === 2, 'pistes perdues'); return `${b.i.audio[0].channels} canaux`; });
+  for (const k of Object.keys(F.VIDEO)) for (const [n, s] of [['impair', odd], ['5.1', sur], ['tel', rot]]) await T(`${n} vers ${k}`, async () => { const { i } = await c(s, { format: k, codec: F.VIDEO[k].codecs[0], quality: 0 }); near(i.duration, 2, 0.35, 'durée'); });
+  for (const k of Object.keys(F.AUDIO)) await T(`5.1 96 kHz vers ${k}`, async () => { await c(sur, { tool: 'audio', format: k }); });
+  await T('fusion mixte', async () => { const r = await E.convert([base, odd, rot, dvd, hdr].map((info, n) => ({ info, edits: n ? {} : { start: 1, end: 3 } })), { tool: 'merge', ...mp4, quality: 0 }, out); const i = await E.probe(r.out); near(i.duration, 10, 0.3, 'durée'); near(i.video.width, 1280, 0, 'l'); });
+  await T('fusion vob', async () => { const r = await E.convert([base, rot].map((info) => ({ info, edits: {} })), { tool: 'merge', format: 'vob', codec: 'mpeg2', quality: 0 }, out); near((await E.probe(r.out)).duration, 6, 0.4, 'durée'); });
+  await T('vignettes, onde, aperçu', async () => { const a = await E.thumbs(base), b = await E.thumbs(mp3), h = await E.thumbs(hdr), f = await E.frame(base, 1, 300, { rotate: 90, aspect: '1:1', fit: 'pad' }); must(a.filter(Boolean).length === 12 && h.every(Boolean) && b.length === 1 && f, 'manquant'); });
+  await T('son seul refusé clairement', async () => { try { await c(mp3, mp4); } catch (e) { must(/pas d'image/.test(e.message), e.message); return; } must(0, 'accepté'); });
+  await T('fichier abîmé', async () => { const p = path.join(dir, 'x.mp4'); fs.writeFileSync(p, 'zzz'); try { await E.probe(p); } catch (e) { return e.message; } must(0, 'accepté'); });
+  await T('arrêt propre', async () => { const ac = new AbortController(); setTimeout(() => ac.abort(), 700); let e; try { await E.convert([{ info: big, edits: {} }], { tool: 'convert', format: 'webm', codec: 'av1', quality: 3 }, out, { signal: ac.signal }); } catch (x) { e = x; } must(e?.aborted, 'non arrêté'); must(!fs.readdirSync(out).some((n) => n.startsWith('.huri')), 'reste temporaire'); });
+  console.log(`\n${ok} réussis, ${ko} échecs`);
+  fs.rmSync(dir, { recursive: true, force: true }); process.exit(ko ? 1 : 0);
+})();

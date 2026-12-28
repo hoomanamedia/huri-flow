@@ -1,0 +1,81 @@
+{
+  "name": "huri-flow",
+  "productName": "Huri Flow",
+  "version": "1.0.0",
+  "description": "Convertisseur vidéo tout-en-un",
+  "author": {
+    "name": "HOOMANA MEDIA"
+  },
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "ffmpeg": "node scripts/fetch-ffmpeg.js",
+    "start": "electron .",
+    "test": "node test/engine.test.js",
+    "dist:win": "node scripts/fetch-ffmpeg.js win32-x64 && electron-builder --win --x64 --publish never",
+    "dist:mac": "node scripts/fetch-ffmpeg.js darwin-arm64 darwin-x64 && electron-builder --mac --arm64 --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.hoomanamedia.huriflow",
+    "productName": "Huri Flow",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US",
+      "en"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/LICENSE-ffmpeg.txt",
+        "to": "LICENSE-ffmpeg.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "vendor/win32-x64",
+          "to": "bin"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "artifactName": "Huri-Flow-${version}-Windows.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extraResources": [
+        {
+          "from": "vendor/darwin-${arch}",
+          "to": "bin"
+        }
+      ],
+      "artifactName": "Huri-Flow-${version}-macOS-${arch}.${ext}"
+    },
+    "copyright": "© 2026 HOOMANA MEDIA - Fait avec passion en Polynésie"
+  }
+}
