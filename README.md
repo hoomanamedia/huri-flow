@@ -67,7 +67,7 @@ Choisissez la largeur et le nombre d'images par seconde.
 
 **Windows :** ouvrez la page [Releases](https://github.com/hoomanamedia/huri-flow/releases/latest) et téléchargez `Huri-Flow-1.0.0-Windows.exe`. L'application n'est pas signée : si Windows affiche un avertissement, cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
 
-**macOS :** la version Mac arrive prochainement.
+**macOS (version préliminaire) :** sur la même page, téléchargez `Huri-Flow-1.0.0-macOS-Apple-Silicon.zip` pour un Mac à puce Apple (M1 ou plus récent), ou `Huri-Flow-1.0.0-macOS-Intel.zip` pour un Mac Intel. Ouvrez le ZIP et glissez Huri Flow dans Applications. L'application n'est pas signée : au premier lancement, macOS la bloque. Ouvrez Réglages Système > Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même ». Cette version n'a pas encore été testée sur un vrai Mac : signalez tout problème dans l'onglet [Issues](https://github.com/hoomanamedia/huri-flow/issues).
 
 # Pour les développeurs
 
